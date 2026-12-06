@@ -18,10 +18,7 @@ local backup = path .. ".bak"
 local temp = path .. ".tmp"
 
 local function valid(value)
-    return type(value) == "number"
-        and value >= 0
-        and value < math.huge
-        and value == math.floor(value)
+    return type(value) == "number" and value >= 0 and value < math.huge and value == math.floor(value)
 end
 
 local function readData(filename)
@@ -37,9 +34,7 @@ local function readData(filename)
 
     file:close()
 
-    if version ~= "LBCS10"
-        or not valid(meteors)
-        or not valid(cycles) then
+    if version ~= "LBCS10" or not valid(meteors) or not valid(cycles) then
 
         return nil
     end
@@ -51,6 +46,10 @@ local function readData(filename)
 end
 
 function storage.log(message, color)
+    if config.modules and config.modules.logging == false then
+        return
+    end
+
     local entry = {
         time = core.duration(core.now() - started),
         message = tostring(message),
@@ -67,10 +66,7 @@ function storage.log(message, color)
         local file = io.open(config.storage.log, "a")
 
         if file then
-            file:write(
-                entry.time .. " "
-                .. entry.message .. "\n"
-            )
+            file:write(entry.time .. " " .. entry.message .. "\n")
 
             file:close()
         end
@@ -85,11 +81,7 @@ function storage.save()
     local ok, err = pcall(function()
         local file = assert(io.open(temp, "w"))
 
-        assert(file:write(
-            "LBCS10\n",
-            tostring(storage.totalMeteors), "\n",
-            tostring(storage.totalCycles), "\n"
-        ))
+        assert(file:write("LBCS10\n", tostring(storage.totalMeteors), "\n", tostring(storage.totalCycles), "\n"))
 
         file:close()
 
@@ -112,10 +104,7 @@ function storage.save()
         storage.ready = false
         storage.error = tostring(err)
 
-        storage.log(
-            "Storage error: " .. storage.error,
-            config.colors.red
-        )
+        storage.log("Storage error: " .. storage.error, config.colors.red)
 
         return false, storage.error
     end
@@ -130,10 +119,7 @@ function storage.init()
         data = readData(temp)
 
         if data then
-            storage.log(
-                "Recovered temporary data",
-                config.colors.yellow
-            )
+            storage.log("Recovered temporary data", config.colors.yellow)
         end
     end
 
@@ -141,10 +127,7 @@ function storage.init()
         data = readData(backup)
 
         if data then
-            storage.log(
-                "Recovered backup data",
-                config.colors.yellow
-            )
+            storage.log("Recovered backup data", config.colors.yellow)
         end
     end
 
@@ -152,9 +135,7 @@ function storage.init()
         storage.totalMeteors = data.meteors
         storage.totalCycles = data.cycles
 
-    elseif filesystem.exists(path)
-        or filesystem.exists(backup)
-        or filesystem.exists(temp) then
+    elseif filesystem.exists(path) or filesystem.exists(backup) or filesystem.exists(temp) then
 
         storage.error = "Invalid statistics data"
         storage.ready = false
@@ -173,10 +154,7 @@ function storage.init()
             if version == "MCS21" and valid(cycles) then
                 storage.totalCycles = cycles
 
-                storage.log(
-                    "Imported MCS cycles: " .. cycles,
-                    config.colors.green
-                )
+                storage.log("Imported MCS cycles: " .. cycles, config.colors.green)
             end
         end
     end
@@ -190,10 +168,7 @@ function storage.init()
         return false, err
     end
 
-    storage.log(
-        "Storage initialized",
-        config.colors.green
-    )
+    storage.log("Storage initialized", config.colors.green)
 
     return true
 end
@@ -203,11 +178,9 @@ function storage.addMeteors(amount)
         return false
     end
 
-    storage.totalMeteors =
-        storage.totalMeteors + amount
+    storage.totalMeteors = storage.totalMeteors + amount
 
-    storage.sessionMeteors =
-        storage.sessionMeteors + amount
+    storage.sessionMeteors = storage.sessionMeteors + amount
 
     return storage.save()
 end
@@ -217,11 +190,9 @@ function storage.addCycle()
         return false
     end
 
-    storage.totalCycles =
-        storage.totalCycles + 1
+    storage.totalCycles = storage.totalCycles + 1
 
-    storage.sessionCycles =
-        storage.sessionCycles + 1
+    storage.sessionCycles = storage.sessionCycles + 1
 
     return storage.save()
 end

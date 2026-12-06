@@ -1,11 +1,28 @@
+if package.loaded["luna.runtime.config"] then
+    return package.loaded["luna.runtime.config"]
+end
 
 local config = {
     system = {
         name = "LUNA-01",
-        version = "1.0.0",
+        version = "1.1.0",
         dimension = -28,
         refresh = 1,
         tick = 0.2
+    },
+
+    settings = {
+        file = "/home/data/luna.cfg",
+        schema = 1
+    },
+
+    modules = {
+        energy = true,
+        oxygen = true,
+        mining = true,
+        counter = true,
+        alarms = true,
+        logging = true
     },
 
     storage = {
@@ -21,36 +38,31 @@ local config = {
         critical = 10
     },
 
-    oxygen = {
-        {
-            id = "O2-01",
-            name = "Oxygen Greenhouse",
-            address = "191105e8",
-            side = 4,
-            healthy = 15
-        },
-        {
-            id = "O2-02",
-            name = "Command Center",
-            address = "ee43e66a",
-            side = 4,
-            healthy = 15
-        },
-        {
-            id = "O2-03",
-            name = "Habitat",
-            address = "f1066f40",
-            side = 4,
-            healthy = 15
-        },
-        {
-            id = "O2-04",
-            name = "Food Greenhouse",
-            address = "19bed92f",
-            side = 4,
-            healthy = 15
-        }
-    },
+    oxygen = {{
+        id = "O2-01",
+        name = "Oxygen Greenhouse",
+        address = "191105e8",
+        side = 4,
+        healthy = 15
+    }, {
+        id = "O2-02",
+        name = "Command Center",
+        address = "ee43e66a",
+        side = 4,
+        healthy = 15
+    }, {
+        id = "O2-03",
+        name = "Habitat",
+        address = "f1066f40",
+        side = 4,
+        healthy = 15
+    }, {
+        id = "O2-04",
+        name = "Food Greenhouse",
+        address = "19bed92f",
+        side = 4,
+        healthy = 15
+    }},
 
     mining = {
         address = "932e43cf",

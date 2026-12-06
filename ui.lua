@@ -1,6 +1,6 @@
-
 local component = require("component")
 local term = require("term")
+local unicode = require("unicode")
 
 local config = dofile("/home/luna/config.lua")
 local core = dofile("/home/luna/core.lua")
@@ -14,16 +14,18 @@ local ui = {
     cache = {},
     modules = nil,
     storage = nil,
-    started = core.now()
+    started = core.now(),
+    offset = 0,
+    maxOffset = 0
 }
+
+-- SCREEN MANAGEMENT
 
 local function clear()
     ui.gpu.setBackground(C.black)
     ui.gpu.setForeground(C.white)
 
-    ui.gpu.fill(
-        1, 1, ui.width, ui.height, " "
-    )
+    ui.gpu.fill(1, 1, ui.width, ui.height, " ")
 
     ui.cache = {}
 end
@@ -36,14 +38,11 @@ local function line(y, text, fg, bg)
     fg = fg or C.white
     bg = bg or C.black
 
-    text = tostring(text):sub(1, ui.width)
+    text = unicode.sub(tostring(text), 1, ui.width)
 
-    text = text .. string.rep(
-        " ", ui.width - #text
-    )
+    text = text .. string.rep(" ", math.max(0, ui.width - unicode.len(text)))
 
-    local key =
-        text .. ":" .. fg .. ":" .. bg
+    local key = text .. ":" .. fg .. ":" .. bg
 
     if ui.cache[y] == key then
         return
@@ -68,24 +67,18 @@ local function field(y, label, value, color)
     local w = ui.width
 
     color = color or C.white
-    value = tostring(value)
 
-    value = value:sub(
-        1, math.max(1, w - 3)
-    )
+    value = unicode.sub(tostring(value), 1, math.max(1, w - 3))
 
-    label = tostring(label):sub(
-        1, math.max(0, w - #value - 3)
-    )
+    local valueLength = unicode.len(value)
 
-    local text = " " .. label
-        .. string.rep(
-            " ", w - #label - #value - 2
-        )
-        .. value .. " "
+    label = unicode.sub(tostring(label), 1, math.max(0, w - valueLength - 3))
 
-    local key =
-        "FIELD:" .. text .. ":" .. color
+    local labelLength = unicode.len(label)
+
+    local text = " " .. label .. string.rep(" ", math.max(0, w - labelLength - valueLength - 2)) .. value .. " "
+
+    local key = "FIELD:" .. text .. ":" .. color
 
     if ui.cache[y] == key then
         return
@@ -96,7 +89,7 @@ local function field(y, label, value, color)
     ui.gpu.set(1, y, text)
 
     ui.gpu.setForeground(color)
-    ui.gpu.set(w - #value, y, value)
+    ui.gpu.set(w - valueLength, y, value)
 
     ui.cache[y] = key
 end
@@ -106,19 +99,16 @@ local function bar(y, ratio, color)
         return
     end
 
+    ratio = tonumber(ratio) or 0
     ratio = core.clamp(ratio, 0, 1)
 
     local w = ui.width
     local width = w - 7
     local filled = math.floor(width * ratio)
 
-    local percent = string.format(
-        "%3d%%", math.floor(ratio * 100)
-    )
+    local percent = string.format("%3d%%", math.floor(ratio * 100))
 
-    local key = "BAR:"
-        .. filled .. ":" .. percent
-        .. ":" .. color
+    local key = "BAR:" .. filled .. ":" .. percent .. ":" .. color
 
     if ui.cache[y] == key then
         return
@@ -142,6 +132,8 @@ local function bar(y, ratio, color)
     ui.cache[y] = key
 end
 
+-- FORMATTING
+
 local function countdownColor(seconds)
     if seconds == nil then
         return C.gray
@@ -159,26 +151,42 @@ local function countdownText(seconds)
         return "--:--"
     end
 
-    return string.format(
-        "%02d:%02d",
-        math.floor(seconds / 60),
-        seconds % 60
-    )
+    seconds = math.max(0, math.floor(seconds))
+
+    return string.format("%02d:%02d", math.floor(seconds / 60), seconds % 60)
 end
 
+local function statusColor(status)
+    return core.color(status or "UNKNOWN", C) or C.gray
+end
+
+-- INITIALIZATION
+
 function ui.init(modules, storage)
-    ui.modules = modules
+    ui.modules = modules or {}
     ui.storage = storage
     ui.gpu = component.gpu
     ui.started = core.now()
 
-    ui.width, ui.height =
-        ui.gpu.getResolution()
+    ui.offset = 0
+    ui.maxOffset = 0
+
+    ui.width, ui.height = ui.gpu.getResolution()
 
     clear()
 
     return true
 end
+
+-- SCROLLING
+
+function ui.scroll(direction)
+    local step = math.max(1, ui.height - 4)
+
+    ui.offset = core.clamp(ui.offset + direction * step, 0, ui.maxOffset)
+end
+
+-- DASHBOARD
 
 function ui.update(now)
     now = now or core.now()
@@ -192,9 +200,10 @@ function ui.update(now)
     end
 
     if w < 32 or h < 16 then
-        line(1, "LUNA-01", C.cyan)
+        line(1, config.system.name, C.cyan)
         line(3, "Screen too small", C.red)
         line(4, "Minimum: 32 x 16", C.yellow)
+        line(h, " F6 Setup | F10 Quit", C.white, C.blue)
         return false
     end
 
@@ -206,272 +215,273 @@ function ui.update(now)
 
     local compact = h < 28
     local minimal = h < 24
-    local y = 1
+
+    local rows = {}
+    local sectionNumber = 0
 
     local function nextLine(text, fg, bg)
-        if y < h then
-            line(y, text, fg, bg)
-        end
-        y = y + 1
+        rows[#rows + 1] = {
+            kind = "line",
+            text = text,
+            fg = fg,
+            bg = bg
+        }
     end
 
     local function nextSection(text)
-        if y < h then
-            section(y, text)
-        end
-        y = y + 1
+        sectionNumber = sectionNumber + 1
+
+        rows[#rows + 1] = {
+            kind = "section",
+            text = string.format("%02d / %s", sectionNumber, text)
+        }
     end
 
     local function nextField(label, value, color)
-        if y < h then
-            field(y, label, value, color)
-        end
-        y = y + 1
+        rows[#rows + 1] = {
+            kind = "field",
+            label = label,
+            value = value,
+            color = color
+        }
     end
 
     local function nextBar(ratio, color)
-        if y < h then
-            bar(y, ratio, color)
-        end
-        y = y + 1
+        rows[#rows + 1] = {
+            kind = "bar",
+            ratio = ratio,
+            color = color
+        }
     end
 
-    -- HEADER
+    -- FIXED HEADER
 
-    local heading = " LUNA-01 | BASE CONTROL SYSTEM"
+    local heading = " " .. config.system.name .. " | BASE CONTROL SYSTEM"
+
     local version = "v" .. config.system.version .. " "
 
-    nextLine(
-        heading .. string.rep(
-            " ",
-            math.max(1, w - #heading - #version)
-        ) .. version,
-        C.black,
-        C.cyan
-    )
+    heading = unicode.sub(heading, 1, math.max(1, w - unicode.len(version) - 1))
 
-    nextField(
-        "MOON / DIM -28",
-        alarms.status,
-        alarms.getColor()
-    )
+    line(1, heading .. string.rep(" ", math.max(1, w - unicode.len(heading) - unicode.len(version))) .. version,
+        C.black, C.cyan)
+
+    local systemStatus = "MONITORING"
+    local systemColor = C.cyan
+
+    if alarms then
+        systemStatus = alarms.status or "UNKNOWN"
+
+        systemColor = alarms.getColor()
+
+    elseif not energy and not oxygen and not mining and not counter then
+
+        systemStatus = "STANDBY"
+    end
+
+    field(2, "DIM " .. tostring(config.system.dimension), systemStatus, systemColor)
 
     -- ENERGY
 
-    nextSection("01 / ENERGY")
+    if energy then
+        nextSection("ENERGY")
 
-    local energyColor =
-        core.color(energy.status, C)
+        local energyColor = statusColor(energy.status)
 
-    nextField(
-        "Energy reserves",
-        energy.online
-            and string.format(
-                "%.2f%%", energy.percent
-            )
-            or energy.status,
-        energyColor
-    )
+        local percent = tonumber(energy.percent) or 0
 
-    if not minimal then
-        nextBar(
-            energy.online
-                and energy.percent / 100 or 0,
-            energyColor
-        )
-    end
+        nextField("Energy reserves", energy.online and string.format("%.2f%%", percent) or energy.status or "UNKNOWN",
+            energyColor)
 
-    if not compact then
-        nextField(
-            "Stored / Capacity",
-            energy.online
-                and core.number(energy.stored)
-                    .. "RF / "
-                    .. core.number(energy.capacity)
-                    .. "RF"
-                or "--",
-            C.white
-        )
+        if not minimal then
+            nextBar(energy.online and percent / 100 or 0, energyColor)
+        end
 
-        nextField(
-            "Net energy flow",
-            energy.flow ~= nil
-                and core.number(energy.flow)
-                    .. "RF/s"
-                or "--",
-            energy.flow == nil and C.gray
-                or energy.flow < 0 and C.yellow
-                or C.green
-        )
+        if not compact then
+            nextField("Stored / Capacity", energy.online and core.number(energy.stored or 0) .. "RF / " ..
+                core.number(energy.capacity or 0) .. "RF" or "--", C.white)
+
+            nextField("Net energy flow", energy.flow ~= nil and core.number(energy.flow) .. "RF/s" or "--",
+                energy.flow == nil and C.gray or energy.flow < 0 and C.yellow or C.green)
+        end
     end
 
     -- LIFE SUPPORT
 
-    nextSection("02 / LIFE SUPPORT")
+    if oxygen then
+        nextSection("LIFE SUPPORT")
 
-    for _, sensor in ipairs(oxygen.sensors) do
-        nextField(
-            sensor.name,
-            sensor.status,
-            core.color(sensor.status, C)
-        )
+        local detected = {}
+
+        for _, sensor in ipairs(oxygen.sensors or {}) do
+            detected[sensor.id] = sensor
+        end
+
+        local safe = 0
+        local total = #(config.oxygen or {})
+
+        for _, room in ipairs(config.oxygen or {}) do
+            local sensor = detected[room.id]
+
+            local status = sensor and sensor.status or "OFFLINE"
+
+            if oxygen.status == "ERROR" then
+                status = "UNKNOWN"
+            end
+
+            if status == "ONLINE" then
+                safe = safe + 1
+            end
+
+            nextField(room.name, status, statusColor(status))
+        end
+
+        if not minimal then
+            nextField("Atmosphere", safe .. "/" .. total .. " SAFE",
+                total == 0 and C.gray or safe == total and C.green or C.red)
+        end
     end
 
-    if not minimal then
-        nextField(
-            "Atmosphere",
-            oxygen.safe .. "/"
-                .. oxygen.total .. " SAFE",
-            oxygen.safe == oxygen.total
-                and C.green or C.red
-        )
+    -- MINING CONTROL
+
+    if mining then
+        nextSection("MINING CONTROL")
+
+        nextField("Automation", mining.status or "UNKNOWN", statusColor(mining.status))
+
+        local countdown = mining.getCountdown(now)
+
+        local timerColor = countdownColor(countdown)
+
+        local timerText = countdownText(countdown)
+
+        if mining.status == "RESETTING" then
+            timerText = "RESETTING"
+            timerColor = C.yellow
+        end
+
+        nextField("Next reset", timerText, timerColor)
+
+        if not minimal then
+            nextBar(mining.getProgress(now), timerColor)
+        end
     end
 
-    -- MINING
+    -- RESOURCE COUNTER
 
-    nextSection("03 / MINING CONTROL")
+    if counter then
+        nextSection("RESOURCE COUNTER")
 
-    nextField(
-        "Automation",
-        mining.status,
-        core.color(mining.status, C)
-    )
+        nextField("Counter", counter.status or "UNKNOWN", statusColor(counter.status))
 
-    local countdown = mining.getCountdown(now)
-    local timerColor = countdownColor(countdown)
-    local timerText = countdownText(countdown)
+        nextField("Total resources", counter.total or 0, C.green)
 
-    if mining.status == "RESETTING" then
-        timerText = "RESETTING"
-        timerColor = C.yellow
-    end
-
-    nextField(
-        "Next reset",
-        timerText,
-        timerColor
-    )
-
-    if not minimal then
-        nextBar(
-            mining.getProgress(now),
-            timerColor
-        )
-    end
-
-    if not compact then
-        nextField(
-            "Meteor counter",
-            counter.status,
-            core.color(counter.status, C)
-        )
-    end
-
-    nextField(
-        "Total meteors",
-        counter.total,
-        C.green
-    )
-
-    if not minimal then
-        nextField(
-            "Session meteors",
-            counter.session,
-            C.white
-        )
+        if not minimal then
+            nextField("Session resources", counter.session or 0, C.white)
+        end
     end
 
     -- SYSTEM
 
     if not minimal then
-        nextSection("04 / SYSTEM")
+        nextSection("SYSTEM")
     end
 
-    nextField(
-        "Online: " .. alarms.online
-            .. "/" .. alarms.components,
-        "Alarms: " .. alarms.total,
-        alarms.getColor()
-    )
+    if alarms then
+        nextField("Online: " .. (alarms.online or 0) .. "/" .. (alarms.components or 0),
+            "Alarms: " .. (alarms.total or 0), alarms.getColor())
+    else
+        nextField("Alarm system", "DISABLED", C.gray)
+    end
+
+    if ui.storage and not ui.storage.ready then
+
+        nextField("Data storage", "ERROR", C.red)
+    end
 
     if not compact then
-        nextField(
-            "Uptime",
-            core.duration(now - ui.started),
-            C.white
-        )
+        nextField("Uptime", core.duration(now - ui.started), C.white)
     end
 
     -- ACTIVE ALARMS
 
-    if alarms.total > 0 and y < h then
+    if alarms and (alarms.total or 0) > 0 then
         nextSection("ACTIVE ALARMS")
 
-        for _, alarm in ipairs(alarms.active) do
-            if y >= h then
-                break
-            end
+        for _, alarm in ipairs(alarms.active or {}) do
+            local color = alarm.level == "CRITICAL" and C.red or alarm.level == "DEGRADED" and C.orange or C.yellow
 
-            local color =
-                alarm.level == "CRITICAL"
-                    and C.red
-                or alarm.level == "DEGRADED"
-                    and C.orange
-                or C.yellow
-
-            nextLine(
-                " " .. alarm.source
-                    .. ": " .. alarm.message,
-                color
-            )
+            nextLine(" " .. alarm.source .. ": " .. alarm.message, color)
         end
     end
 
     -- EVENT LOG
 
-    if y < h - 1 then
-        nextSection("05 / EVENT LOG")
+    if config.modules.logging and ui.storage then
+        nextSection("EVENT LOG")
 
-        for _, entry in ipairs(ui.storage.logs) do
-            if y >= h then
-                break
-            end
-
-            nextLine(
-                " " .. entry.time
-                    .. " " .. entry.message,
-                entry.color
-            )
+        for _, entry in ipairs(ui.storage.logs or {}) do
+            nextLine(" " .. tostring(entry.time) .. " " .. tostring(entry.message), entry.color or C.white)
         end
     end
 
-    -- CLEAR UNUSED ROWS
+    -- SCROLLABLE CONTENT
 
-    while y < h do
-        nextLine("", C.gray)
+    local visibleRows = h - 4
+
+    ui.maxOffset = math.max(0, #rows - visibleRows)
+
+    ui.offset = core.clamp(ui.offset, 0, ui.maxOffset)
+
+    for i = 1, visibleRows do
+        local row = rows[ui.offset + i]
+        local y = i + 2
+
+        if not row then
+            line(y, "", C.gray)
+
+        elseif row.kind == "section" then
+            section(y, row.text)
+
+        elseif row.kind == "field" then
+            field(y, row.label, row.value, row.color)
+
+        elseif row.kind == "bar" then
+            bar(y, row.ratio, row.color)
+
+        else
+            line(y, row.text, row.fg, row.bg)
+        end
     end
 
-    -- FOOTER
+    -- SCROLL INDICATOR
 
-    if w >= 60 then
-        line(
-            h,
-            " F2 Start F3 Stop F4 Reset"
-                .. " F5 Pause F10 Quit",
-            C.white,
-            C.blue
-        )
+    if ui.maxOffset > 0 then
+        field(h - 1, "PgUp/PgDn",
+            string.format("%d-%d/%d", ui.offset + 1, math.min(ui.offset + visibleRows, #rows), #rows), C.gray)
     else
-        line(
-            h,
-            " F2/F3/F4/F5 | F10 Quit",
-            C.white,
-            C.blue
-        )
+        line(h - 1, "", C.gray)
     end
+
+    -- FIXED FOOTER
+
+    local footer
+
+    if mining then
+        if w >= 64 then
+            footer = " F2 Start F3 Stop F4 Reset" .. " F5 Pause F6 Setup F10 Quit"
+        else
+            footer = " F2-5 Miner F6 Setup F10 Quit"
+        end
+    else
+        footer = " F6 Setup | F10 Quit"
+    end
+
+    line(h, footer, C.white, C.blue)
 
     return true
 end
+
+-- SHUTDOWN
 
 function ui.shutdown()
     if ui.gpu then
@@ -481,6 +491,8 @@ function ui.shutdown()
     end
 
     ui.cache = {}
+    ui.offset = 0
+    ui.maxOffset = 0
 end
 
 return ui
