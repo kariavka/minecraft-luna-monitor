@@ -5,7 +5,7 @@ end
 local config = {
     system = {
         name = "LUNA-01",
-        version = "1.1.0",
+        version = "1.2.0-dev",
         dimension = -28,
         refresh = 1,
         tick = 0.2

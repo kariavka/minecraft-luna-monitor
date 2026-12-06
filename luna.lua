@@ -250,7 +250,16 @@ end
 -- KEYBOARD CONTROL
 
 local function handleKey(char, code)
-    if code == keys.f2 then
+    if char >= 49 and char <= 55 then
+        safe("ui", ui.select, char - 48)
+
+    elseif code == keys.tab or code == keys.right then
+        safe("ui", ui.nextTab, 1)
+
+    elseif code == keys.left then
+        safe("ui", ui.nextTab, -1)
+
+    elseif code == keys.f2 then
         callModule("mining", "start")
 
     elseif code == keys.f3 then
@@ -284,7 +293,9 @@ local function handleKey(char, code)
 
     elseif char == 108 or char == 76 then
 
-        if config.modules.logging then
+        if config.modules.logging
+            and ui.currentTab() == "logs" then
+
             storage.clearLog()
         end
     end
@@ -339,6 +350,10 @@ local function main()
 
         elseif signal == "key_down" then
             handleKey(char, code)
+            nextRender = 0
+
+        elseif signal == "touch" then
+            safe("ui", ui.touch, char, code)
             nextRender = 0
 
         elseif signal == "scroll" then
