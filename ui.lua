@@ -94,7 +94,7 @@ local function field(y, label, value, color)
     ui.cache[y] = key
 end
 
-local function bar(y, ratio, color)
+local function bar(y, ratio, color, showPercent)
     if y < 1 or y > ui.height then
         return
     end
@@ -102,13 +102,15 @@ local function bar(y, ratio, color)
     ratio = tonumber(ratio) or 0
     ratio = core.clamp(ratio, 0, 1)
 
+    showPercent = showPercent ~= false
+
     local w = ui.width
-    local width = w - 7
+    local width = showPercent and w - 7 or w - 2
     local filled = math.floor(width * ratio)
 
-    local percent = string.format("%3d%%", math.floor(ratio * 100))
+    local percent = showPercent and string.format("%3d%%", math.floor(ratio * 100)) or ""
 
-    local key = "BAR:" .. filled .. ":" .. percent .. ":" .. color
+    local key = "BAR:" .. width .. ":" .. filled .. ":" .. percent .. ":" .. color
 
     if ui.cache[y] == key then
         return
@@ -126,8 +128,11 @@ local function bar(y, ratio, color)
     end
 
     ui.gpu.setBackground(C.black)
-    ui.gpu.setForeground(color)
-    ui.gpu.set(w - 4, y, percent)
+
+    if showPercent then
+        ui.gpu.setForeground(color)
+        ui.gpu.set(w - 4, y, percent)
+    end
 
     ui.cache[y] = key
 end
@@ -246,11 +251,12 @@ function ui.update(now)
         }
     end
 
-    local function nextBar(ratio, color)
+    local function nextBar(ratio, color, showPercent)
         rows[#rows + 1] = {
             kind = "bar",
             ratio = ratio,
-            color = color
+            color = color,
+            showPercent = showPercent
         }
     end
 
@@ -286,22 +292,25 @@ function ui.update(now)
         nextSection("ENERGY")
 
         local energyColor = statusColor(energy.status)
-
         local percent = tonumber(energy.percent) or 0
 
         nextField("Energy reserves", energy.online and string.format("%.2f%%", percent) or energy.status or "UNKNOWN",
             energyColor)
 
         if not minimal then
-            nextBar(energy.online and percent / 100 or 0, energyColor)
+            nextBar(energy.online and percent / 100 or 0, energyColor, false)
         end
 
-        if not compact then
-            nextField("Stored / Capacity", energy.online and core.number(energy.stored or 0) .. "RF / " ..
-                core.number(energy.capacity or 0) .. "RF" or "--", C.white)
+        nextField("Stored energy", energy.online and core.number(energy.stored or 0) .. " RF" or "--",
+            energy.online and energyColor or C.gray)
 
-            nextField("Net energy flow", energy.flow ~= nil and core.number(energy.flow) .. "RF/s" or "--",
-                energy.flow == nil and C.gray or energy.flow < 0 and C.yellow or C.green)
+        nextField("Max capacity", energy.online and core.number(energy.capacity or 0) .. " RF" or "--",
+            energy.online and C.white or C.gray)
+
+        if not compact then
+            nextField("Net energy flow",
+                energy.online and energy.flow ~= nil and core.number(energy.flow) .. " RF/s" or "--",
+                (not energy.online or energy.flow == nil) and C.gray or energy.flow < 0 and C.yellow or C.green)
         end
     end
 
@@ -446,7 +455,7 @@ function ui.update(now)
             field(y, row.label, row.value, row.color)
 
         elseif row.kind == "bar" then
-            bar(y, row.ratio, row.color)
+            bar(y, row.ratio, row.color, row.showPercent)
 
         else
             line(y, row.text, row.fg, row.bg)
