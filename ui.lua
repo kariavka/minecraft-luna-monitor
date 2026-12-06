@@ -301,11 +301,50 @@ function ui.update(now)
             nextBar(energy.online and percent / 100 or 0, energyColor, false)
         end
 
-        nextField("Stored energy", energy.online and core.number(energy.stored or 0) .. " RF" or "--",
-            energy.online and energyColor or C.gray)
+        local stored = tonumber(energy.stored) or 0
+        local capacity = tonumber(energy.capacity) or 0
 
-        nextField("Max capacity", energy.online and core.number(energy.capacity or 0) .. " RF" or "--",
-            energy.online and C.white or C.gray)
+        local label = "Stored / Max"
+        local value = "--"
+
+        if energy.online then
+            value = core.number(stored) .. " / " .. core.number(capacity) .. " RF"
+
+            local available = w - unicode.len(label) - 3
+
+            if unicode.len(value) > available then
+                local scale = 1
+                local unit = "RF"
+                local maximum = math.max(stored, capacity)
+
+                if maximum >= 1e12 then
+                    scale = 1e12
+                    unit = "TRF"
+                elseif maximum >= 1e9 then
+                    scale = 1e9
+                    unit = "GRF"
+                elseif maximum >= 1e6 then
+                    scale = 1e6
+                    unit = "MRF"
+                elseif maximum >= 1e3 then
+                    scale = 1e3
+                    unit = "kRF"
+                end
+
+                for decimals = 2, 0, -1 do
+                    local format = "%." .. decimals .. "f"
+
+                    value = string.format(format, stored / scale) .. " / " .. string.format(format, capacity / scale) ..
+                                " " .. unit
+
+                    if unicode.len(value) <= available then
+                        break
+                    end
+                end
+            end
+        end
+
+        nextField(label, value, energy.online and energyColor or C.gray)
 
         if not compact then
             nextField("Net energy flow",
