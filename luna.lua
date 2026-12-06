@@ -262,6 +262,12 @@ local function handleKey(char, code)
     elseif code == keys.f5 then
         callModule("mining", "toggle")
 
+    elseif code == keys.up or char == 119 or char == 87 then
+        safe("ui", ui.scroll, -1, 1)
+
+    elseif code == keys.down or char == 115 or char == 83 then
+        safe("ui", ui.scroll, 1, 1)
+
     elseif code == keys.pageUp then
         safe("ui", ui.scroll, -1)
 
@@ -326,7 +332,7 @@ local function main()
             updateDashboard(now)
         end
 
-        local signal, address, char, code = event.pull(config.system.tick)
+        local signal, address, char, code, direction = event.pull(config.system.tick)
 
         if signal == "interrupted" then
             running = false
@@ -334,6 +340,12 @@ local function main()
         elseif signal == "key_down" then
             handleKey(char, code)
             nextRender = 0
+
+        elseif signal == "scroll" then
+            if direction == 1 or direction == -1 then
+                safe("ui", ui.scroll, -direction, 3)
+                nextRender = 0
+            end
 
         elseif signal == "component_added" or signal == "component_removed" then
 

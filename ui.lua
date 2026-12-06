@@ -185,10 +185,14 @@ end
 
 -- SCROLLING
 
-function ui.scroll(direction)
-    local step = math.max(1, ui.height - 4)
+function ui.scroll(direction, step)
+    step = step or math.max(1, ui.height - 4)
 
-    ui.offset = core.clamp(ui.offset + direction * step, 0, ui.maxOffset)
+    ui.offset = core.clamp(
+        ui.offset + direction * step,
+        0,
+        ui.maxOffset
+    )
 end
 
 -- DASHBOARD
@@ -504,7 +508,7 @@ function ui.update(now)
     -- SCROLL INDICATOR
 
     if ui.maxOffset > 0 then
-        field(h - 1, "PgUp/PgDn",
+        field(h - 1, "Scroll: W/S",
             string.format("%d-%d/%d", ui.offset + 1, math.min(ui.offset + visibleRows, #rows), #rows), C.gray)
     else
         line(h - 1, "", C.gray)
